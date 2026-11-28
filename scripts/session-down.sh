@@ -13,8 +13,8 @@ wait_until_empty() {   # wait_until_empty <description> <command that lists rema
 echo "1/6 Stop the root apps from recreating their children"
 kubectl -n argocd delete application apps platform --ignore-not-found
 
-echo "2/6 Delete the app and load generator (their Ingress owns the ALB and the DNS record)"
-kubectl -n argocd delete application dkmwebapp loadgen --ignore-not-found
+echo "2/6 Delete the apps and load generator (their Ingresses own the ALBs and the DNS records)"
+kubectl -n argocd delete application dkmwebapp cargolens loadgen --ignore-not-found
 wait_until_empty "the ALB-backed Ingress to go" "kubectl get ingress -A -o name"
 
 echo "3/6 Delete stateful add-ons and their EBS volumes"
