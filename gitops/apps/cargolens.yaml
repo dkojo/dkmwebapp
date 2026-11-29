@@ -24,7 +24,8 @@ spec:
     namespace: cargolens
   syncPolicy:
     automated: { prune: true, selfHeal: true }
-    syncOptions: [CreateNamespace=true]
+    # PruneLast: the old Deployment goes only after the Rollout that replaces it is healthy (as for dkmwebapp)
+    syncOptions: [CreateNamespace=true, PruneLast=true]
     managedNamespaceMetadata:
       labels:
         elbv2.k8s.aws/pod-readiness-gate-inject: enabled   # a pod is Ready only once the ALB reports it healthy
