@@ -1,0 +1,61 @@
+# Closes the start-up gap: no pod may be created in the cargolens namespace until Kyverno's two image policies
+# exist and report ready. Kyverno and its policies arrive through Argo CD, in no fixed order with the apps, and
+# until then nothing would check a pod's image. This gate is built into Kubernetes (no webhook, no controller)
+# and session-up.sh applies it before Argo CD's root apps, so it is there first.
+#
+# It fails closed: a missing policy is denied (parameterNotFoundAction), and so is a missing Kyverno CRD
+# (failurePolicy: Fail). The Job and ReplicaSet controllers, and Argo CD's retries, create the pods again later.
+# A third condition stays with Kyverno itself: once ready, its webhooks fail closed if it stops answering.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cargolens-needs-signature-policy
+spec:
+  failurePolicy: Fail
+  paramKind: { apiVersion: policies.kyverno.io/v1, kind: ImageValidatingPolicy }
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: cargolens }
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods] }
+  validations:
+    - expression: >-
+        has(params.status) && has(params.status.conditionStatus) &&
+        has(params.status.conditionStatus.ready) && params.status.conditionStatus.ready
+      message: "CargoLens pods wait until Kyverno's signature policy is ready."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cargolens-needs-signature-policy
+spec:
+  policyName: cargolens-needs-signature-policy
+  paramRef: { name: verify-cargolens-signature, parameterNotFoundAction: Deny }
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cargolens-needs-image-allow-list
+spec:
+  failurePolicy: Fail
+  paramKind: { apiVersion: policies.kyverno.io/v1, kind: ValidatingPolicy }
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: cargolens }
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods] }
+  validations:
+    - expression: >-
+        has(params.status) && has(params.status.conditionStatus) &&
+        has(params.status.conditionStatus.ready) && params.status.conditionStatus.ready
+      message: "CargoLens pods wait until Kyverno's image allow-list is ready."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cargolens-needs-image-allow-list
+spec:
+  policyName: cargolens-needs-image-allow-list
+  paramRef: { name: restrict-images-cargolens, parameterNotFoundAction: Deny }
+  validationActions: [Deny]

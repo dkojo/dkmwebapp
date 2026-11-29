@@ -8,8 +8,11 @@ cd "$(dirname "$0")/.."
 scripts/tf.sh platform apply -auto-approve
 $(scripts/tf.sh platform output -raw configure_kubectl)
 
-helm repo add argo https://argoproj.github.io/argo-helm >/dev/null 2>&1 || true
-helm upgrade --install argocd argo/argo-cd --namespace argocd --create-namespace \
+# Before Argo CD: CargoLens pods wait until Kyverno's image policies are ready (see the file)
+kubectl apply -f gitops/bootstrap/cargolens-admission-gate.yaml
+
+# --repo: doesn't depend on a local Helm repository cache
+helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm --namespace argocd --create-namespace \
   --version 10.18.0 -f gitops/bootstrap/argocd-values.yaml --wait --timeout 10m
 
 # Only the Kubernetes objects: argocd-values.yaml in the same folder is a Helm values file, not a manifest.
