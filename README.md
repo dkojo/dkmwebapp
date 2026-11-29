@@ -113,6 +113,26 @@ What didn't go perfectly, and is written up in the guide:
   was rescheduled, and for that minute the cluster couldn't create app pods. In production: three replicas
   and a PodDisruptionBudget.
 
+## Second tenant: CargoLens
+
+[CargoLens](https://github.com/dkojo/cargolens), a dissertation proof of concept that ranks cargo shipments by risk (synthetic
+data), runs on the same platform from its own repository. It shows that the platform's controls work for an app it wasn't
+built for:
+
+| Control | How CargoLens uses it |
+|---|---|
+| GitOps | [`gitops/apps/cargolens.yaml`](gitops/apps/cargolens.yaml) deploys the Helm chart and image digest from the CargoLens repository |
+| Admission | [Its own Kyverno policies](gitops/platform-config/kyverno-policies/cargolens-images.yaml) admit only images that CargoLens's CI signed. [A native admission policy](gitops/bootstrap/cargolens-admission-gate.yaml) refuses every CargoLens pod until those policies are ready |
+| Progressive delivery | A new risk model is a canary: an analysis Job compares it with a fixed baseline before any pod serves it, then 25%, 50% and 100% of traffic with Prometheus checks |
+| Isolation | Its own namespace, RDS PostgreSQL, secret, Pod Identity role, ALB and WAF (approved IPs only): [`infra/platform/cargolens.tf`](infra/platform/cargolens.tf). Created only when `cargolens_bundle_uri` is set |
+
+Measured on 29 Nov 2026: a weak model was rejected 29 seconds after the push and never served; a good one reached 100% in
+about 11 minutes with no failed requests; one broken on purpose mid-canary was aborted about 80 seconds later (10 requests failed).
+[Full record, including what went wrong](https://github.com/dkojo/cargolens/blob/main/docs/deployment.md).
+
+With CargoLens enabled, a session also pays for a second RDS instance, ALB and web ACL, which the table under
+[Cost](#cost) doesn't include.
+
 ## Run it yourself
 
 Prerequisites (tools, accounts, budget alarm): [Phase 0](docs/guide/00-prerequisites.md). Then:
