@@ -19,6 +19,9 @@ spec:
         vpcTags:
           Name: dkm
         replicaCount: 1
+        # No Service of type LoadBalancer here (Ingress only): without this webhook the controller can't block
+        # the creation of every Service in the cluster when its certificate or its pod has a problem.
+        enableServiceMutatorWebhook: false
         serviceAccount:
           name: aws-load-balancer-controller   # matches the Pod Identity association from Phase 3
         nodeSelector:
@@ -26,7 +29,20 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system
+  # The chart generates a new self-signed CA and certificate on every render (its keepTLSSecret needs a cluster
+  # lookup, which Argo CD's rendering doesn't have). Keep the first pair: comparing it would re-sync forever, and a
+  # partly applied re-sync leaves the webhooks trusting a CA that no longer signed the certificate.
+  ignoreDifferences:
+    - kind: Secret
+      name: aws-load-balancer-tls
+      jsonPointers: [/data]
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
   syncPolicy:
     automated: { prune: true, selfHeal: true }
-    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    syncOptions: [CreateNamespace=true, ServerSideApply=true, RespectIgnoreDifferences=true]
     retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 5m } }

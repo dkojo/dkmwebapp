@@ -30,4 +30,6 @@ spec:
         elbv2.k8s.aws/pod-readiness-gate-inject: enabled   # a pod is Ready only once the ALB reports it healthy
         pod-security.kubernetes.io/enforce: restricted     # no root, privileged or host-access pods
         pod-security.kubernetes.io/warn: restricted
-    retry: { limit: 5, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
+    # refresh: a retry uses the newest commit, so a fix in Git replaces a failing sync (the load Job's deadline
+    # ends an attempt that can't finish). More attempts than usual: the first ones may wait for Kyverno.
+    retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
